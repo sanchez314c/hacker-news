@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:; connect-src https://hacker-news.firebaseio.com; font-src 'none';">
+  <title>Hacker News</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+      background: transparent;
+      color: #e0e0e8;
+      overflow: hidden;
+      height: 100vh;
+      -webkit-app-region: drag;
+    }
+
+    .shell {
+      height: 100vh;
+      background: rgba(10, 10, 18, 0.92);
+      border: 1px solid rgba(100, 120, 255, 0.12);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      backdrop-filter: blur(24px);
+    }
+
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: rgba(15, 15, 25, 0.8);
+      border-bottom: 1px solid rgba(100, 120, 255, 0.08);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      -webkit-app-region: no-drag;
+    }
+
+    .dot { width: 12px; height: 12px; border-radius: 50%; -webkit-app-region: no-drag; cursor: pointer; }
+    .dot-close { background: #ff5f57; }
+    .dot-min { background: #ffbd2e; }
+    .dot-max { background: #28c840; }
+
+    .title {
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255, 120, 50, 0.9);
+      letter-spacing: 0.5px;
+    }
+
+    .btn {
+      -webkit-app-region: no-drag;
+      background: rgba(255, 120, 50, 0.1);
+      border: 1px solid rgba(255, 120, 50, 0.2);
+      color: rgba(255, 120, 50, 0.8);
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+    .btn:hover { background: rgba(255, 120, 50, 0.2); color: #ff7832; }
+    .btn-back {
+      background: rgba(100, 120, 255, 0.1);
+      border-color: rgba(100, 120, 255, 0.2);
+      color: rgba(100, 120, 255, 0.8);
+      display: none;
+    }
+    .btn-back:hover { background: rgba(100, 120, 255, 0.2); color: #8090ff; }
+    .btn-back.visible { display: inline-block; }
+
+    .tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 16px;
+      background: rgba(12, 12, 20, 0.6);
+      border-bottom: 1px solid rgba(100, 120, 255, 0.06);
+      flex-shrink: 0;
+      -webkit-app-region: no-drag;
+    }
+
+    .tab {
+      padding: 8px 16px;
+      font-size: 11px;
+      color: rgba(200, 200, 210, 0.75);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+    .tab:hover { color: rgba(220, 220, 230, 0.95); }
+    .tab.active { color: rgba(255, 120, 50, 0.9); border-bottom-color: rgba(255, 120, 50, 0.6); }
+
+    .content-area {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+      -webkit-app-region: no-drag;
+    }
+
+    .stories {
+      height: 100%;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+
+    .stories::-webkit-scrollbar, .reader::-webkit-scrollbar { width: 6px; }
+    .stories::-webkit-scrollbar-track, .reader::-webkit-scrollbar-track { background: transparent; }
+    .stories::-webkit-scrollbar-thumb, .reader::-webkit-scrollbar-thumb { background: rgba(100, 120, 255, 0.15); border-radius: 3px; }
+    .stories::-webkit-scrollbar-thumb:hover, .reader::-webkit-scrollbar-thumb:hover { background: rgba(100, 120, 255, 0.3); }
+
+    .story {
+      display: flex;
+      align-items: flex-start;
+      padding: 10px 16px;
+      gap: 12px;
+      cursor: pointer;
+      transition: background 0.15s;
+      border-bottom: 1px solid rgba(100, 120, 255, 0.04);
+    }
+    .story:hover { background: rgba(255, 120, 50, 0.04); }
+
+    .rank {
+      font-size: 12px;
+      color: rgba(255, 140, 70, 0.7);
+      min-width: 28px;
+      text-align: right;
+      padding-top: 2px;
+      font-weight: 600;
+    }
+
+    .story-body { flex: 1; min-width: 0; }
+
+    .story-title {
+      font-size: 13px;
+      color: #e8e8f0;
+      line-height: 1.4;
+      word-wrap: break-word;
+    }
+    .story:hover .story-title { color: #ff7832; }
+
+    .story-domain {
+      font-size: 10px;
+      color: rgba(130, 150, 255, 0.65);
+      margin-left: 6px;
+    }
+
+    .story-meta {
+      font-size: 11px;
+      color: rgba(200, 200, 210, 0.6);
+      margin-top: 3px;
+      display: flex;
+      gap: 12px;
+    }
+
+    .story-meta span { display: inline-flex; align-items: center; gap: 3px; }
+    .pts { color: rgba(255, 140, 70, 0.8); }
+
+    .score-bar {
+      width: 4px;
+      border-radius: 2px;
+      background: rgba(255, 120, 50, 0.15);
+      min-height: 100%;
+      align-self: stretch;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .score-fill {
+      position: absolute;
+      bottom: 0;
+      width: 100%;
+      border-radius: 2px;
+      background: rgba(255, 140, 70, 0.7);
+      transition: height 0.3s;
+    }
+
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: rgba(255, 140, 70, 0.7);
+      font-size: 13px;
+    }
+
+    .loading-dot { animation: pulse 1.2s ease-in-out infinite; }
+    .loading-dot:nth-child(2) { animation-delay: 0.2s; }
+    .loading-dot:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes pulse {
+      0%, 80%, 100% { opacity: 0.2; }
+      40% { opacity: 1; }
+    }
+
+    /* Reader panel */
+    .reader {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      padding: 24px 32px 40px;
+      background: rgba(10, 10, 18, 0.98);
+      display: none;
+      animation: fadeIn 0.2s ease;
+    }
+    .reader.visible { display: block; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateX(8px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .reader-header {
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid rgba(100, 120, 255, 0.1);
+    }
+
+    .reader-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #e0e0e8;
+      line-height: 1.4;
+      margin-bottom: 8px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    .reader-meta {
+      font-size: 11px;
+      color: rgba(200, 200, 210, 0.65);
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .reader-meta .reader-link {
+      color: rgba(130, 150, 255, 0.75);
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .reader-meta .reader-link:hover { color: rgba(100, 120, 255, 0.8); }
+
+    .reader-body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Georgia, serif;
+      font-size: 15px;
+      line-height: 1.7;
+      color: #d0d0dc;
+      max-width: 680px;
+    }
+
+    .reader-body p { margin-bottom: 14px; }
+    .reader-body h1, .reader-body h2, .reader-body h3, .reader-body h4 {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      color: #d8d8e4;
+      margin: 24px 0 10px;
+      font-weight: 600;
+    }
+    .reader-body h1 { font-size: 20px; }
+    .reader-body h2 { font-size: 17px; }
+    .reader-body h3 { font-size: 15px; }
+
+    .reader-body img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+      margin: 16px 0;
+      border: 1px solid rgba(100, 120, 255, 0.1);
+    }
+
+    .reader-body a {
+      color: rgba(100, 120, 255, 0.7);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .reader-body a:hover { text-decoration: underline; color: rgba(100, 120, 255, 0.9); }
+
+    .reader-body blockquote {
+      border-left: 3px solid rgba(255, 120, 50, 0.3);
+      padding: 8px 16px;
+      margin: 14px 0;
+      color: rgba(200, 200, 210, 0.6);
+      background: rgba(255, 120, 50, 0.03);
+      border-radius: 0 6px 6px 0;
+    }
+
+    .reader-body pre, .reader-body code {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 13px;
+    }
+    .reader-body pre {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(100, 120, 255, 0.08);
+      border-radius: 6px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      margin: 14px 0;
+    }
+    .reader-body code {
+      background: rgba(100, 120, 255, 0.08);
+      padding: 2px 5px;
+      border-radius: 3px;
+    }
+    .reader-body pre code { background: none; padding: 0; }
+
+    .reader-body ul, .reader-body ol {
+      margin: 10px 0 14px 24px;
+    }
+    .reader-body li { margin-bottom: 4px; }
+
+    .reader-body figure { margin: 16px 0; }
+    .reader-body figcaption {
+      font-size: 12px;
+      color: rgba(200, 200, 210, 0.35);
+      margin-top: 6px;
+      text-align: center;
+    }
+
+    .reader-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 0;
+      gap: 12px;
+      color: rgba(255, 140, 70, 0.7);
+      font-size: 13px;
+    }
+
+    .reader-error {
+      color: rgba(255, 95, 87, 0.7);
+      padding: 20px;
+      text-align: center;
+    }
+
+    /* Summary tooltip */
+    .summary-tooltip {
+      position: fixed;
+      z-index: 1000;
+      max-width: 380px;
+      padding: 12px 14px;
+      background: rgba(18, 18, 30, 0.96);
+      border: 1px solid rgba(100, 120, 255, 0.18);
+      border-radius: 8px;
+      backdrop-filter: blur(20px);
+      font-size: 12px;
+      line-height: 1.55;
+      color: #d0d0dc;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.15s, transform 0.15s;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    }
+    .summary-tooltip.visible { opacity: 1; transform: translateY(0); }
+    .summary-tooltip .summary-loading { color: rgba(255, 120, 50, 0.5); font-style: italic; }
+    .summary-tooltip .summary-error { color: rgba(255, 95, 87, 0.7); }
+
+    .status-bar {
+      padding: 6px 16px;
+      font-size: 10px;
+      color: rgba(200, 200, 210, 0.5);
+      background: rgba(12, 12, 20, 0.6);
+      border-top: 1px solid rgba(100, 120, 255, 0.06);
+      display: flex;
+      justify-content: space-between;
+      flex-shrink: 0;
+      -webkit-app-region: no-drag;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="titlebar">
+      <div class="titlebar-left">
+        <!-- FIX [CRITICAL #1]: No require() in HTML. window.close() is safe; minimize uses contextBridge. -->
+        <div class="dot dot-close" id="dotClose"></div>
+        <div class="dot dot-min" id="dotMin"></div>
+        <div class="dot dot-max"></div>
+        <button class="btn btn-back" id="backBtn">BACK</button>
+        <span class="title">HACKER NEWS</span>
+      </div>
+      <div class="titlebar-right">
+        <button class="btn" id="refreshBtn">REFRESH</button>
+      </div>
+    </div>
+
+    <div class="tabs" id="tabBar">
+      <div class="tab active" data-feed="top">Top</div>
+      <div class="tab" data-feed="new">New</div>
+      <div class="tab" data-feed="best">Best</div>
+      <div class="tab" data-feed="ask">Ask</div>
+      <div class="tab" data-feed="show">Show</div>
+      <div class="tab" data-feed="job">Jobs</div>
+    </div>
+
+    <div class="content-area">
+      <div class="stories" id="stories">
+        <div class="loading">
+          <span class="loading-dot">.</span>
+          <span class="loading-dot">.</span>
+          <span class="loading-dot">.</span>
+        </div>
+      </div>
+      <div class="reader" id="reader"></div>
+    </div>
+
+    <div class="summary-tooltip" id="summaryTooltip"></div>
+
+    <div class="status-bar">
+      <span id="status">Loading...</span>
+      <span id="updated"></span>
+    </div>
+  </div>
+
+  <script>
+    // FIX [CRITICAL #1]: No require('electron'). All Node/Electron access through
+    // window.electronAPI (contextBridge). ZAI_API_KEY never touches renderer.
+
+    const api = window.electronAPI;
+
+    const HN_API = 'https://hacker-news.firebaseio.com/v0';
+
+    const FEEDS = {
+      top: 'topstories', new: 'newstories', best: 'beststories',
+      ask: 'askstories', show: 'showstories', job: 'jobstories'
+    };
+
+    let currentFeed = 'top';
+    const STORY_COUNT = 30;
+
+    // FIX [MEDIUM #6]: Bounded LRU-style caches — evict oldest when over limit.
+    const CACHE_MAX = 100;
+
+    function makeCache() {
+      const store = new Map();
+      return {
+        get(k) { return store.get(k); },
+        set(k, v) {
+          if (store.size >= CACHE_MAX) {
+            store.delete(store.keys().next().value);
+          }
+          store.set(k, v);
+        },
+        has(k) { return store.has(k); }
+      };
+    }
+
+    const storyDataMap = makeCache();
+    const summaryCache = makeCache();
+    const articleCache = makeCache();
+
+    let hoverTimer = null;
+    let activeStoryId = null;
+    let readerOpen = false;
+    // FIX [MEDIUM #7 race]: Track in-flight reader load so rapid clicks don't double-render.
+    let readerLoadId = null;
+
+    const tooltip = document.getElementById('summaryTooltip');
+    const readerEl = document.getElementById('reader');
+    const storiesEl = document.getElementById('stories');
+    const backBtn = document.getElementById('backBtn');
+    const tabBar = document.getElementById('tabBar');
+
+    // Titlebar wire-up (no inline onclick with require()).
+    document.getElementById('dotClose').addEventListener('click', () => window.close());
+    document.getElementById('dotMin').addEventListener('click', () => api.minimizeToTray());
+    backBtn.addEventListener('click', closeReader);
+    document.getElementById('refreshBtn').addEventListener('click', loadStories);
+
+    // Tab wire-up via event delegation — no inline onclick.
+    tabBar.addEventListener('click', (e) => {
+      const tab = e.target.closest('.tab');
+      if (!tab) return;
+      if (readerOpen) closeReader();
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentFeed = tab.dataset.feed;
+      loadStories();
+    });
+
+    // --- Story list ---
+
+    // FIX [MEDIUM #8]: fetchJSON with proper error handling — throws on non-ok or network fail.
+    async function fetchJSON(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
+      return res.json();
+    }
+
+    async function loadStories() {
+      storiesEl.innerHTML = '<div class="loading"><span class="loading-dot">.</span><span class="loading-dot">.</span><span class="loading-dot">.</span></div>';
+      document.getElementById('status').textContent = 'Fetching...';
+
+      try {
+        const ids = await fetchJSON(`${HN_API}/${FEEDS[currentFeed]}.json`);
+        const sliced = ids.slice(0, STORY_COUNT);
+        const stories = await Promise.all(sliced.map(id => fetchJSON(`${HN_API}/item/${id}.json`).catch(() => null)));
+        const maxScore = Math.max(...stories.map(s => (s && s.score) || 0), 1);
+
+        // FIX [HIGH #4 / CRITICAL #3]: Build DOM with createElement instead of innerHTML
+        // for the story list. Eliminates all URL-in-attribute and title injection vectors.
+        storiesEl.innerHTML = '';
+        stories.forEach((s, i) => {
+          if (!s) return;
+          const domain = getDomain(s.url);
+          const pct = Math.max(10, ((s.score || 0) / maxScore) * 100);
+
+          storyDataMap.set(s.id, {
+            title: s.title, url: s.url, text: s.text || '',
+            by: s.by, score: s.score, time: s.time,
+            descendants: s.descendants, hnId: s.id
+          });
+
+          const row = document.createElement('div');
+          row.className = 'story';
+          row.dataset.storyId = s.id;
+
+          const rank = document.createElement('span');
+          rank.className = 'rank';
+          rank.textContent = `${i + 1}.`;
+
+          const bar = document.createElement('div');
+          bar.className = 'score-bar';
+          const fill = document.createElement('div');
+          fill.className = 'score-fill';
+          fill.style.height = `${pct}%`;
+          bar.appendChild(fill);
+
+          const body = document.createElement('div');
+          body.className = 'story-body';
+
+          const titleDiv = document.createElement('div');
+          titleDiv.className = 'story-title';
+          titleDiv.textContent = s.title || 'Untitled';
+          if (domain) {
+            const domainSpan = document.createElement('span');
+            domainSpan.className = 'story-domain';
+            domainSpan.textContent = `(${domain})`;
+            titleDiv.appendChild(domainSpan);
+          }
+
+          const meta = document.createElement('div');
+          meta.className = 'story-meta';
+
+          const pts = document.createElement('span');
+          pts.className = 'pts';
+          pts.textContent = `${s.score || 0} pts`;
+
+          const by = document.createElement('span');
+          by.textContent = s.by || '?';
+
+          const age = document.createElement('span');
+          age.textContent = timeAgo(s.time);
+
+          // FIX [HIGH #4]: Comments link — openExternal via IPC, no URL baked into onclick attr.
+          const comments = document.createElement('span');
+          comments.style.cursor = 'pointer';
+          comments.textContent = `${s.descendants || 0} comments`;
+          comments.addEventListener('click', (e) => {
+            e.stopPropagation();
+            api.openExternal(`https://news.ycombinator.com/item?id=${s.id}`);
+          });
+
+          meta.append(pts, by, age, comments);
+          body.append(titleDiv, meta);
+          row.append(rank, bar, body);
+
+          row.addEventListener('click', () => openReader(s.id));
+          row.addEventListener('mouseenter', (e) => onStoryHover(e, s.id));
+          row.addEventListener('mouseleave', onStoryLeave);
+
+          storiesEl.appendChild(row);
+        });
+
+        document.getElementById('status').textContent = `${stories.filter(Boolean).length} stories`;
+        document.getElementById('updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+      } catch (err) {
+        storiesEl.innerHTML = '';
+        const errDiv = document.createElement('div');
+        errDiv.className = 'loading';
+        errDiv.style.color = '#ff5f57';
+        errDiv.textContent = `Failed: ${err.message}`;
+        storiesEl.appendChild(errDiv);
+        document.getElementById('status').textContent = 'Error';
+      }
+    }
+
+    // --- Reader mode ---
+
+    async function openReader(storyId) {
+      const data = storyDataMap.get(storyId);
+      if (!data) return;
+
+      // FIX [MEDIUM #7 race]: Stamp this load; async result checks stamp before rendering.
+      const loadId = Symbol();
+      readerLoadId = loadId;
+
+      readerOpen = true;
+      backBtn.classList.add('visible');
+      tabBar.style.display = 'none';
+      readerEl.classList.add('visible');
+
+      const hnUrl = `https://news.ycombinator.com/item?id=${data.hnId}`;
+      const sourceUrl = data.url || hnUrl;
+      const domain = getDomain(data.url) || 'news.ycombinator.com';
+
+      // FIX [HIGH #4 / CRITICAL #3]: Build reader header with DOM, not innerHTML with URLs.
+      readerEl.innerHTML = '';
+
+      const header = document.createElement('div');
+      header.className = 'reader-header';
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'reader-title';
+      titleEl.textContent = data.title;
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'reader-meta';
+
+      const metaInfo = document.createElement('span');
+      metaInfo.textContent = `${data.by || '?'} / ${data.score || 0} pts / ${timeAgo(data.time)}`;
+
+      const openLink = document.createElement('span');
+      openLink.className = 'reader-link';
+      openLink.textContent = 'Open in browser';
+      // FIX [CRITICAL #2]: openExternal routed through IPC — main validates protocol.
+      openLink.addEventListener('click', () => api.openExternal(sourceUrl));
+
+      const hnLink = document.createElement('span');
+      hnLink.className = 'reader-link';
+      hnLink.textContent = `HN thread (${data.descendants || 0})`;
+      hnLink.addEventListener('click', () => api.openExternal(hnUrl));
+
+      const domainSpan = document.createElement('span');
+      domainSpan.textContent = domain;
+
+      metaEl.append(metaInfo, openLink, hnLink, domainSpan);
+      header.append(titleEl, metaEl);
+
+      const bodyEl = document.createElement('div');
+      bodyEl.className = 'reader-body';
+      bodyEl.id = 'readerBody';
+
+      const loadingEl = document.createElement('div');
+      loadingEl.className = 'reader-loading';
+      loadingEl.innerHTML = '<span>Extracting article...</span><span><span class="loading-dot">.</span><span class="loading-dot">.</span><span class="loading-dot">.</span></span>';
+      bodyEl.appendChild(loadingEl);
+
+      readerEl.append(header, bodyEl);
+      document.getElementById('status').textContent = 'Reading article...';
+
+      try {
+        const article = await fetchArticleReadable(sourceUrl, data);
+
+        // FIX [MEDIUM #7 race]: Bail if another story was clicked before this resolved.
+        if (readerLoadId !== loadId) return;
+
+        const currentBodyEl = document.getElementById('readerBody');
+        if (!currentBodyEl) return;
+
+        if (article.content) {
+          // FIX [HIGH #3]: Readability content sanitized before innerHTML set.
+          // Strip event handlers and javascript: hrefs that survive Readability.
+          currentBodyEl.innerHTML = sanitizeReadabilityContent(article.content);
+          rewriteLinks(currentBodyEl, sourceUrl);
+        } else {
+          currentBodyEl.innerHTML = '';
+          const errDiv = document.createElement('div');
+          errDiv.className = 'reader-error';
+          errDiv.textContent = 'Could not extract article content.';
+          const errLink = document.createElement('span');
+          errLink.className = 'reader-link';
+          errLink.textContent = 'Open in browser instead';
+          errLink.style.display = 'block';
+          errLink.style.marginTop = '12px';
+          errLink.addEventListener('click', () => api.openExternal(sourceUrl));
+          errDiv.appendChild(errLink);
+          currentBodyEl.appendChild(errDiv);
+        }
+        document.getElementById('status').textContent = 'Reader mode';
+      } catch (err) {
+        if (readerLoadId !== loadId) return;
+        const currentBodyEl = document.getElementById('readerBody');
+        if (currentBodyEl) {
+          currentBodyEl.innerHTML = '';
+          const errDiv = document.createElement('div');
+          errDiv.className = 'reader-error';
+          errDiv.textContent = `Failed to load: ${err.message}`;
+          const errLink = document.createElement('span');
+          errLink.className = 'reader-link';
+          errLink.textContent = 'Open in browser instead';
+          errLink.style.display = 'block';
+          errLink.style.marginTop = '12px';
+          errLink.addEventListener('click', () => api.openExternal(sourceUrl));
+          errDiv.appendChild(errLink);
+          currentBodyEl.appendChild(errDiv);
+        }
+        document.getElementById('status').textContent = 'Error';
+      }
+    }
+
+    // FIX [HIGH #3]: Post-Readability sanitizer. Readability already strips <script>,
+    // but inline event handlers (onerror, onload, onclick) and javascript: hrefs can
+    // survive. Remove them before injecting HTML.
+    function sanitizeReadabilityContent(html) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+
+      // Remove all on* event attributes from every element.
+      tmp.querySelectorAll('*').forEach(el => {
+        const attrs = Array.from(el.attributes);
+        attrs.forEach(attr => {
+          if (attr.name.startsWith('on')) el.removeAttribute(attr.name);
+        });
+        // Neutralize javascript: and data: hrefs/srcs.
+        ['href', 'src', 'action', 'formaction'].forEach(attrName => {
+          const val = el.getAttribute(attrName);
+          if (val && /^\s*(javascript|data|vbscript):/i.test(val)) {
+            el.removeAttribute(attrName);
+          }
+        });
+      });
+
+      // Remove <base> tags (could redirect relative URLs).
+      tmp.querySelectorAll('base').forEach(el => el.remove());
+      // Remove <meta> refresh tags.
+      tmp.querySelectorAll('meta[http-equiv]').forEach(el => el.remove());
+
+      return tmp.innerHTML;
+    }
+
+    function closeReader() {
+      readerOpen = false;
+      readerLoadId = null;
+      backBtn.classList.remove('visible');
+      tabBar.style.display = 'flex';
+      readerEl.classList.remove('visible');
+      readerEl.innerHTML = '';
+      // storyDataMap size is bounded by cache; best-effort count from last load.
+      document.getElementById('status').textContent = 'Stories';
+    }
+
+    function rewriteLinks(container, baseUrl) {
+      // FIX [CRITICAL #2]: All link clicks go through IPC openExternal with protocol validation.
+      container.querySelectorAll('a').forEach(a => {
+        const href = a.getAttribute('href');
+        if (!href) return;
+        try {
+          const abs = new URL(href, baseUrl).href;
+          a.removeAttribute('href');
+          a.style.cursor = 'pointer';
+          a.addEventListener('click', (e) => { e.preventDefault(); api.openExternal(abs); });
+        } catch { a.removeAttribute('href'); }
+      });
+
+      container.querySelectorAll('img').forEach(img => {
+        const src = img.getAttribute('src');
+        if (!src) return;
+        try {
+          img.src = new URL(src, baseUrl).href;
+        } catch { img.removeAttribute('src'); }
+        img.onerror = () => img.style.display = 'none';
+      });
+    }
+
+    async function fetchArticleReadable(url, data) {
+      const cached = articleCache.get(url);
+      if (cached) return cached;
+
+      if (!data.url) {
+        const content = data.text
+          ? `<p>${esc(data.text).replace(/\n/g, '</p><p>')}</p>`
+          : '<p>This is a text-only post with no external link.</p>';
+        const result = { content };
+        articleCache.set(url, result);
+        return result;
+      }
+
+      const result = await api.fetchArticle(url);
+      articleCache.set(url, result);
+      return result;
+    }
+
+    // --- Hover summary (GLM) ---
+
+    function onStoryHover(event, storyId) {
+      onStoryLeave();
+      activeStoryId = storyId;
+      const rect = event.currentTarget.getBoundingClientRect();
+      positionTooltip(rect);
+      hoverTimer = setTimeout(() => showSummary(storyId), 400);
+    }
+
+    function onStoryLeave() {
+      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+      activeStoryId = null;
+      tooltip.classList.remove('visible');
+    }
+
+    function positionTooltip(rect) {
+      const shellRect = document.querySelector('.shell').getBoundingClientRect();
+      let top = rect.top;
+      let left = rect.right - 390;
+      if (left < shellRect.left + 8) left = shellRect.left + 8;
+      if (top + 120 > shellRect.bottom) top = shellRect.bottom - 130;
+      tooltip.style.top = top + 'px';
+      tooltip.style.left = left + 'px';
+    }
+
+    async function showSummary(storyId) {
+      if (activeStoryId !== storyId) return;
+
+      const cached = summaryCache.get(storyId);
+      if (cached) {
+        tooltip.textContent = '';
+        tooltip.textContent = cached;
+        tooltip.classList.add('visible');
+        return;
+      }
+
+      tooltip.innerHTML = '<span class="summary-loading">Summarizing...</span>';
+      tooltip.classList.add('visible');
+
+      try {
+        const data = storyDataMap.get(storyId);
+        if (!data) return;
+
+        let articleText = data.text || '';
+        if (data.url && !articleText) {
+          articleText = await fetchArticleText(data.url);
+        }
+
+        const truncated = articleText.slice(0, 3000);
+        const prompt = truncated
+          ? `Summarize this article in exactly 3 sentences. Be concise and informative.\n\nTitle: ${data.title}\n\nContent:\n${truncated}`
+          : `Based only on this Hacker News title, write a 3-sentence summary of what this likely covers. Be concise.\n\nTitle: ${data.title}`;
+
+        const summary = await api.callGLM(prompt);
+        // FIX [HIGH #3 / CRITICAL #3]: Use textContent for tooltip — never innerHTML with API response.
+        summaryCache.set(storyId, summary);
+
+        if (activeStoryId === storyId) {
+          tooltip.textContent = summary;
+          tooltip.classList.add('visible');
+        }
+      } catch (err) {
+        if (activeStoryId === storyId) {
+          tooltip.textContent = '';
+          const errSpan = document.createElement('span');
+          errSpan.className = 'summary-error';
+          errSpan.textContent = err.message || String(err);
+          tooltip.appendChild(errSpan);
+        }
+      }
+    }
+
+    async function fetchArticleText(url) {
+      const result = await api.fetchArticle(url);
+      return result.textContent ? result.textContent.slice(0, 5000) : '';
+    }
+
+    // --- Utils ---
+
+    function getDomain(url) {
+      if (!url) return null;
+      try { return new URL(url).hostname.replace('www.', ''); }
+      catch { return null; }
+    }
+
+    function timeAgo(ts) {
+      if (!ts) return '?';
+      const diff = Math.floor(Date.now() / 1000) - ts;
+      if (diff < 60) return `${diff}s`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
+      return `${Math.floor(diff / 86400)}d`;
+    }
+
+    function esc(str) {
+      if (!str) return '';
+      const d = document.createElement('div');
+      d.textContent = String(str);
+      return d.innerHTML;
+    }
+
+    // Keyboard: Escape closes reader
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && readerOpen) closeReader();
+    });
+
+    loadStories();
+  </script>
+</body>
+</html>

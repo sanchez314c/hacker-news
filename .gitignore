@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.backup.*
+.env
+archive/
+.env.*
+!.env.example
+.venv/
+venv/

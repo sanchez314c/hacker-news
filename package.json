@@ -1,0 +1,44 @@
+{
+  "name": "hackernews-reader",
+  "version": "1.0.0",
+  "description": "Hacker News reader with AI summaries",
+  "homepage": "https://github.com/sanchez314c/hacker-news",
+  "author": {
+    "name": "Jason Paul Michaels",
+    "email": "jason@jasonpaulmichaels.co"
+  },
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:linux": "electron-builder --linux deb"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "electron": "^41.5.0",
+    "electron-builder": "^26.8.1",
+    "eslint": "^10.3.0",
+    "globals": "^17.6.0"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "jsdom": "^29.1.1"
+  },
+  "build": {
+    "appId": "com.jpm.hackernews-reader",
+    "productName": "Hacker News Reader",
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "category": "Network",
+      "icon": "tray-icon.png"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "tray-icon.png",
+      "node_modules/**/*"
+    ]
+  }
+}
